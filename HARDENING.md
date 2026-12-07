@@ -4,47 +4,19 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **heyhusen--archlinux-package-action/v3.0.1** was hardened automatically. 4 finding(s) were identified and resolved across 1 iteration(s).
+Action **heyhusen--archlinux-package-action/v3.0.1** was hardened automatically. 2 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
-### unpinned-uses (severity: high)
-
-All `uses:` references in .github/workflows/main.yml use mutable version tags instead of full 40-character SHA commit digests, making the workflow vulnerable to supply-chain attacks if any referenced action is compromised or its tag is moved. Failing references include: actions/checkout@v6, redhat-actions/podman-login@v1, docker/metadata-action@v6, redhat-actions/buildah-build@v2, redhat-actions/push-to-registry@v2, tj-actions/branch-names@v9, mindsers/changelog-reader-action@v2, ncipollo/release-action@v1.
-
-Locations:
-
-- `.github/workflows/main.yml:20`
-- `.github/workflows/main.yml:52`
-- `.github/workflows/main.yml:59`
-- `.github/workflows/main.yml:70`
-- `.github/workflows/main.yml:82`
-- `.github/workflows/main.yml:91`
-- `.github/workflows/main.yml:100`
-- `.github/workflows/main.yml:110`
-- `.github/workflows/main.yml:121`
-- `.github/workflows/main.yml:127`
-- `.github/workflows/main.yml:133`
-
 ### script-injection (severity: high)
 
-Sub-rule (a): GitHub Actions expressions are interpolated directly inside `run:` shell command strings in the `test` job. (1) `run: wget https://github.com/${{ github.repository_owner }}/plenti-bin/...` — the repository owner is injected directly into a shell command. (2) `REPOSITORY_OWNER=${{ github.repository_owner }}` and `REPOSITORY_NAME=${{ github.event.repository.name }}` — github context values are interpolated directly into shell variable assignments inside a run: block. These values flow through YAML template substitution before the shell sees them, allowing an attacker to inject shell metacharacters.
-
-Locations:
-
-- `.github/workflows/main.yml:101`
-- `.github/workflows/main.yml:105`
-- `.github/workflows/main.yml:108`
-
-### script-injection (severity: high)
-
-Sub-rule (b): Unquoted shell variable expansions of user-controlled inputs in entrypoint.sh. (1) `gpg --keyserver $INPUT_PGPKEYSERVER --recv-keys $key` — both $INPUT_PGPKEYSERVER and $key (derived from $INPUT_PGPKEYS) are unquoted, allowing shell word-splitting and glob expansion on attacker-controlled values. (2) `cd $INPUT_PATH` — unquoted expansion of the user-supplied path input. (3) `makepkg $INPUT_FLAGS` — unquoted expansion of the user-supplied flags input, allowing injection of arbitrary makepkg arguments or shell metacharacters. These variables are set from action inputs (passed as Docker args) and must be double-quoted.
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. Sub-rule (b): Unquoted shell variable expansions of user-controlled inputs in entrypoint.sh. (1) `gpg --keyserver $INPUT_PGPKEYSERVER --recv-keys $key` — both $INPUT_PGPKEYSERVER and $key (derived from $INPUT_PGPKEYS) are unquoted, allowing shell word-splitting and glob expansion on attacker-controlled values. (2) `cd $INPUT_PATH` — unquoted expansion of the user-supplied path input. (3) `makepkg $INPUT_FLAGS` — unquoted expansion of the user-supplied flags input, allowing injection of arbitrary makepkg arguments or shell metacharacters. These variables are set from action inputs (passed as Docker args) and must be double-quoted.
 
 Locations:
 
@@ -52,29 +24,57 @@ Locations:
 - `entrypoint.sh:24`
 - `entrypoint.sh:78`
 
-### permissions (severity: medium)
+### prior-fix (severity: high)
 
-Missing permissions: .github/workflows/main.yml has no top-level `permissions:` key, and the `pretest` and `test` jobs have no job-level `permissions:` key either. This means those jobs run with the default (broad) token permissions. Only the `publish` job (packages: write) and `release` job (contents: write) define explicit permissions. All jobs should declare minimal permissions.
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed entrypoint.sh without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/entrypoint.sh b/entrypoint.sh
+index 0d5701e..1cc5e36 100755
+--- a/entrypoint.sh
++++ b/entrypoint.sh
+@@ -12,7 +12,7 @@ cd gh-action
+ if [[ -n $INPUT_PGPKEYS ]]; then
+   echo "::group::Loading PGP keys"
+   for key in ${INPUT_PGPKEYS//,/$'\n'}; do
+-    gpg --keyserver $INPUT_PGPKEYSERVER --recv-keys $key
++    gpg --keyserver "$INPUT_PGPKEYSERVER" --recv-keys "$key"
+   done
+   echo "::endgroup::"
+ fi
+@@ -22,7 +22,7 @@ fi
+ # tree the output will be incorrect.
+ if [[ -n $INPUT_PATH ]]; then
+   cp -rTfv "$GITHUB_WORKSPACE"/ ./
+-  cd $INPUT_PATH
++  cd "$INPUT_PATH"
+ else
+   # Without a custom path though, we can just grab the .git directory and the PKGBUILD.
+   cp -rfv "$GITHUB_WORKSPACE"/.git ./
+@@ -87,7 +87,9 @@ fi
+ # Run makepkg
+ if [[ -n $INPUT_FLAGS ]]; then
+     echo "::group::Running makepkg with flags"
+-    makepkg $INPUT_FLAGS
++    # shellcheck disable=SC2206
++    read -ra makepkg_flags <<< "$INPUT_FLAGS"
++    makepkg "${makepkg_flags[@]}"
+     echo "::endgroup::"
+ fi
+ 
+
+```
 
 Locations:
 
-- `.github/workflows/main.yml:1`
+- `entrypoint.sh`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** unpinned-uses, script-injection, permissions
+**Fixes applied:** script-injection, prior-fix
 
 **Notes:**
 
-Fixed all four findings:
-
-1. **unpinned-uses**: Pinned all 8 action references in .github/workflows/main.yml to full 40-char SHAs with tag comments preserved: actions/checkout@d23441a..., redhat-actions/podman-login@4934294..., docker/metadata-action@dc80280..., redhat-actions/buildah-build@7a95fa7..., redhat-actions/push-to-registry@5ed88d2..., tj-actions/branch-names@5250492..., mindsers/changelog-reader-action@1faaf50..., ncipollo/release-action@339a818...
-
-2. **script-injection (workflow)**: Moved all ${{ github.repository_owner }} and ${{ github.event.repository.name }} expressions from run: shell strings into step env: blocks. The wget step and the 'Update action.yml' step now reference plain env vars ($REPOSITORY_OWNER, $REPOSITORY_NAME) in the shell.
-
-3. **script-injection (entrypoint.sh)**: Quoted $INPUT_PGPKEYSERVER and $key in the gpg command; quoted $INPUT_PATH in the cd command; replaced bare `makepkg $INPUT_FLAGS` with a bash array approach (`read -ra makepkg_flags <<< "$INPUT_FLAGS"` then `makepkg "${makepkg_flags[@]}"`) to safely pass flags as separate arguments.
-
-4. **permissions**: Added top-level `permissions: {}` to deny all by default, and added `permissions: contents: read` to the pretest and test jobs which had no permissions defined.
+entrypoint.sh: $INPUT_PGPKEYSERVER and $key are now double-quoted in the gpg call, and $INPUT_PATH in the cd. $INPUT_FLAGS is a list of flags, so it is split into an array with an unquoted assignment and expanded as "${makepkg_flags[@]}". That splits and globs exactly as upstream's unquoted expansion did. I didn't use the previous harden's read -ra form because it never globs. The script already starts with #!/bin/bash and runs on an Arch Linux base image, so the array syntax works. Nothing in the script was run or tested.
 
