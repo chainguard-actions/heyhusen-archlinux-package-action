@@ -87,7 +87,8 @@ fi
 # Run makepkg
 if [[ -n $INPUT_FLAGS ]]; then
     echo "::group::Running makepkg with flags"
-    read -ra makepkg_flags <<< "$INPUT_FLAGS"
+    # shellcheck disable=SC2206
+    makepkg_flags=($INPUT_FLAGS)   # same split and glob as upstream's unquoted $INPUT_FLAGS
     makepkg "${makepkg_flags[@]}"
     echo "::endgroup::"
 fi
